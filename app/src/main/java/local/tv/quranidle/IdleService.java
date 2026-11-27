@@ -6,6 +6,40 @@ public class IdleService extends Service {
  private static final int BAQARAH = 2;
  private static final int FIRST_SHORT_SURAH = 93;
  private static final int LAST_SURAH = 114;
+ private static IdleService instance;
+ private long lastInteraction;
+ private long lastIdleAttempt;
+ private boolean idleCompleted;
+ private final Handler idleHandler = new Handler(Looper.getMainLooper());
+ private static final long IDLE_DELAY = 15 * 60 * 1000L;
+
+ static void userActivity() {
+     IdleService service = instance;
+     if (service == null) return;
+     service.idleHandler.post(() -> {
+         service.lastInteraction = SystemClock.elapsedRealtime();
+         service.idleCompleted = false;
+         service.lastIdleAttempt = 0;
+         if (service.session) service.stopAudio();
+     });
+ }
+
+ private final Runnable idleWatch = new Runnable() {
+     @Override public void run() {
+         long now = SystemClock.elapsedRealtime();
+         PowerManager power = getSystemService(PowerManager.class);
+         if (power.isInteractive() && !session && !idleCompleted
+                 && !PrayerGuard.active(IdleService.this)
+                 && now - lastInteraction >= IDLE_DELAY
+                 && now - lastIdleAttempt >= 60000 && !audio.isMusicActive()) {
+             lastIdleAttempt = now;
+             state("idle-timer-start");
+             play(false);
+         }
+         idleHandler.postDelayed(this, 5000);
+     }
+ };
+
  private PrayerNotice prayerNotice;
  private final Handler h=new Handler(Looper.getMainLooper());private AudioManager audio;private MediaPlayer player;private AudioFocusRequest focus;private boolean ownFocus,session;private int previous=-1,applied=-1;private static final String TAG="QuranIdle";
  private void state(String s){Log.i(TAG,s);getSharedPreferences("state",0).edit().putString("last",s).putLong("at",System.currentTimeMillis()).apply();}
@@ -14,6 +48,10 @@ public class IdleService extends Service {
  private final BroadcastReceiver events = new BroadcastReceiver() {
      @Override public void onReceive(Context context, Intent intent) {
          String action = intent.getAction();
+         if (Intent.ACTION_SCREEN_ON.equals(action)) {
+             userActivity();
+             return;
+         }
          if (Intent.ACTION_DREAMING_STARTED.equals(action)) {
              dreaming = true;
              state("dream-start");
@@ -24,6 +62,8 @@ public class IdleService extends Service {
              }
          } else {
              dreaming = false;
+             lastInteraction = SystemClock.elapsedRealtime();
+             idleCompleted = false;
              waitingForPrayer = false;
              state("dream-end-or-screen-off");
              stopAudio();
@@ -58,8 +98,8 @@ public class IdleService extends Service {
  };
  private final ContentObserver volumeObserver=new ContentObserver(h){public void onChange(boolean self){cap();PrayerGuard.enforce(IdleService.this);}};
  private final Runnable limiter=new Runnable(){public void run(){if(session){cap();h.postDelayed(this,500);}}};
- public void onCreate(){super.onCreate();AccessRecovery.restore(this);audio=(AudioManager)getSystemService(AUDIO_SERVICE);NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("idle","التلاوة عند الخمول",NotificationManager.IMPORTANCE_LOW));Intent open=new Intent(this,MainActivity.class);Notification n=new Notification.Builder(this,"idle").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("التلاوة عند الخمول مفعّلة").setContentText("البقرة وقصار المفصل — ماهر المعيقلي").setOngoing(true).setContentIntent(PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_IMMUTABLE)).build();startForeground(1,n);
- IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_DREAMING_STARTED);f.addAction(Intent.ACTION_DREAMING_STOPPED);f.addAction(Intent.ACTION_SCREEN_OFF);registerReceiver(events,f,Context.RECEIVER_EXPORTED);registerReceiver(prayerGuardChanges,new IntentFilter(PrayerGuard.CHANGED),Context.RECEIVER_NOT_EXPORTED);getContentResolver().registerContentObserver(Settings.System.CONTENT_URI,true,volumeObserver);volumeHandler.post(globalVolumeLimit);state("armed");prayerNotice=new PrayerNotice(this);prayerNotice.refresh();}
+ public void onCreate(){super.onCreate();instance=this;lastInteraction=SystemClock.elapsedRealtime();AccessRecovery.restore(this);audio=(AudioManager)getSystemService(AUDIO_SERVICE);NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("idle","التلاوة عند الخمول",NotificationManager.IMPORTANCE_LOW));Intent open=new Intent(this,MainActivity.class);Notification n=new Notification.Builder(this,"idle").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("التلاوة عند الخمول مفعّلة").setContentText("البقرة وقصار المفصل — ماهر المعيقلي").setOngoing(true).setContentIntent(PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_IMMUTABLE)).build();startForeground(1,n);
+ IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_DREAMING_STARTED);f.addAction(Intent.ACTION_DREAMING_STOPPED);f.addAction(Intent.ACTION_SCREEN_OFF);f.addAction(Intent.ACTION_SCREEN_ON);registerReceiver(events,f,Context.RECEIVER_EXPORTED);registerReceiver(prayerGuardChanges,new IntentFilter(PrayerGuard.CHANGED),Context.RECEIVER_NOT_EXPORTED);getContentResolver().registerContentObserver(Settings.System.CONTENT_URI,true,volumeObserver);volumeHandler.post(globalVolumeLimit);idleHandler.post(idleWatch);state("armed");prayerNotice=new PrayerNotice(this);prayerNotice.refresh();}
  public int onStartCommand(Intent i,int flags,int id){getSharedPreferences("state",0).edit().putBoolean("enabled",true).apply();if(i!=null&&"test".equals(i.getAction()))play(true);if(prayerNotice!=null)prayerNotice.check();if(i!=null&&"adhan-test".equals(i.getAction())&&prayerNotice!=null)prayerNotice.testAdhan();if(i!=null&&"prayer-test".equals(i.getAction())&&prayerNotice!=null)prayerNotice.preview();return START_STICKY;}
  private void cap() {
      int limit = session ? 7 : 20;
@@ -105,6 +145,7 @@ public class IdleService extends Service {
          track.setOnCompletionListener(finished -> {
              if (finished != player) return;
              if (surah == LAST_SURAH || PrayerGuard.active(this)) {
+                 idleCompleted = true;
                  state("completed");
                  stopAudio();
                  return;
@@ -129,5 +170,5 @@ public class IdleService extends Service {
      }
  }
  private void stopAudio(){session=false;h.removeCallbacksAndMessages(null);if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}if(ownFocus&&focus!=null)audio.abandonAudioFocusRequest(focus);ownFocus=false;focus=null;if(!PrayerGuard.active(this)&&previous>=0&&applied>=0&&audio.getStreamVolume(AudioManager.STREAM_MUSIC)==applied)audio.setStreamVolume(AudioManager.STREAM_MUSIC,Math.min(previous,20),0);previous=-1;applied=-1;}
- public void onDestroy(){volumeHandler.removeCallbacksAndMessages(null);if(prayerNotice!=null)prayerNotice.close();stopAudio();unregisterReceiver(events);unregisterReceiver(prayerGuardChanges);getContentResolver().unregisterContentObserver(volumeObserver);super.onDestroy();}public IBinder onBind(Intent i){return null;}
+ public void onDestroy(){instance=null;idleHandler.removeCallbacksAndMessages(null);volumeHandler.removeCallbacksAndMessages(null);if(prayerNotice!=null)prayerNotice.close();stopAudio();unregisterReceiver(events);unregisterReceiver(prayerGuardChanges);getContentResolver().unregisterContentObserver(volumeObserver);super.onDestroy();}public IBinder onBind(Intent i){return null;}
 }

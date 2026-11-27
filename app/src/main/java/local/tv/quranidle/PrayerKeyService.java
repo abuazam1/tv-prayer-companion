@@ -13,7 +13,9 @@ public class PrayerKeyService extends AccessibilityService {
  private final BroadcastReceiver receiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){update();}};
  protected void onServiceConnected(){IntentFilter f=new IntentFilter(PrayerGuard.CHANGED);registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);update();Log.i("PrayerKeys","connected");}
  private void update(){AccessibilityServiceInfo info=getServiceInfo();if(info==null)return;boolean active=PrayerGuard.active(this);info.flags|=AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;setServiceInfo(info);h.removeCallbacksAndMessages(null);if(active)h.postDelayed(this::update,1000);Log.i("PrayerKeys",active?"guard-on":"guard-off");}
- protected boolean onKeyEvent(KeyEvent event){if(!PrayerGuard.active(this)){
+ protected boolean onKeyEvent(KeyEvent event){
+ if(event.getAction()==KeyEvent.ACTION_DOWN && !PrayerGuard.active(this)) IdleService.userActivity();
+if(!PrayerGuard.active(this)){
   android.media.AudioManager audio=getSystemService(android.media.AudioManager.class);
   return event.getKeyCode()==KeyEvent.KEYCODE_VOLUME_UP
       && audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)>=20;
