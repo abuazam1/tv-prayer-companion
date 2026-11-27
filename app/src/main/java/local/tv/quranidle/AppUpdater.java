@@ -36,6 +36,7 @@ final class AppUpdater {
     void check() {
         if (busy) return;
         busy = true;
+        activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         button.setEnabled(false);
         progress.setVisibility(android.view.View.VISIBLE);
         status.setText("جارٍ البحث عن تحديث…");
@@ -68,7 +69,7 @@ final class AppUpdater {
                 show("تعذّر التحديث. تحقق من الإنترنت وحاول مجددًا.");
                 android.util.Log.w("CompanionUpdate", "update-failed", error);
             } finally {
-                activity.runOnUiThread(() -> { busy = false; button.setEnabled(true); progress.setVisibility(android.view.View.INVISIBLE); });
+                activity.runOnUiThread(() -> { busy = false; activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); button.setEnabled(true); progress.setVisibility(android.view.View.INVISIBLE); });
             }
         }, "CompanionUpdate").start();
     }

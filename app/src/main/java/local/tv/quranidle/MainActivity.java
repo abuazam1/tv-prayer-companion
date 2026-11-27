@@ -2,10 +2,11 @@ package local.tv.quranidle;
 import android.app.*;import android.content.*;import android.os.*;import android.widget.*;import android.view.*;
 public class MainActivity extends Activity {
  private AppUpdater updater;
+ private Button accessSetup;
+ private TextView automaticStatus;
  @Override
  public void onCreate(Bundle savedState) {
      super.onCreate(savedState);
-     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
      FrameLayout background = new FrameLayout(this);
      background.setBackground(new android.graphics.drawable.GradientDrawable(
          android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
@@ -65,7 +66,15 @@ public class MainActivity extends Activity {
      source.setTextDirection(View.TEXT_DIRECTION_LTR);
      add(card, source, 20);
      TextView automatic = label("التلاوة وتنبيه الصلاة يعملان تلقائيًا", 16, 0xFFC6BBA4);
+     automaticStatus = automatic;
      add(card, automatic, 9);
+     accessSetup = new Button(this);
+     accessSetup.setText("إكمال إعداد الصوت والريموت");
+     accessSetup.setTextSize(18);
+     accessSetup.setOnClickListener(view ->
+         startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+     add(card, accessSetup, 10);
+     updateAccessStatus();
 
      updater = new AppUpdater(this, update, status, progress);
      update.setOnClickListener(view -> updater.check());
@@ -109,7 +118,28 @@ public class MainActivity extends Activity {
      return Math.round(value * getResources().getDisplayMetrics().density);
  }
 
- @Override protected void onResume() { super.onResume(); if (updater != null) updater.resume(); }
+ @Override protected void onResume() {
+     super.onResume();
+     updateAccessStatus();
+     if (updater != null) updater.resume();
+ }
+
+ private void updateAccessStatus() {
+     if (accessSetup == null) return;
+     String enabled = android.provider.Settings.Secure.getString(
+         getContentResolver(), android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+     android.content.ComponentName component = new android.content.ComponentName(this, PrayerKeyService.class);
+     boolean allowed = false;
+     if (enabled != null) {
+         for (String entry : enabled.split(":")) {
+             if (component.equals(android.content.ComponentName.unflattenFromString(entry))) allowed = true;
+         }
+     }
+     accessSetup.setVisibility(allowed ? View.GONE : View.VISIBLE);
+     automaticStatus.setText(allowed
+         ? "التلاوة وتنبيه الصلاة يعملان تلقائيًا"
+         : "يلزم السماح بإمكانية الوصول لمنع أزرار الريموت أثناء الصلاة.");
+ }
 
  @Override
  protected void onNewIntent(Intent intent) {
