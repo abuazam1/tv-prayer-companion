@@ -7,6 +7,7 @@ public class MainActivity extends Activity {
  @Override
  public void onCreate(Bundle savedState) {
      super.onCreate(savedState);
+     AccessRecovery.restore(this);
      FrameLayout background = new FrameLayout(this);
      background.setBackground(new android.graphics.drawable.GradientDrawable(
          android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
@@ -120,6 +121,7 @@ public class MainActivity extends Activity {
 
  @Override protected void onResume() {
      super.onResume();
+     AccessRecovery.restore(this);
      updateAccessStatus();
      if (updater != null) updater.resume();
  }
