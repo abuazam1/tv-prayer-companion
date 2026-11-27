@@ -22,19 +22,22 @@ final class AppUpdater {
     private final Activity activity;
     private final Button button;
     private final TextView status;
+    private final android.widget.ProgressBar progress;
     private File pending;
     private boolean busy;
 
-    AppUpdater(Activity activity, Button button, TextView status) {
+    AppUpdater(Activity activity, Button button, TextView status, android.widget.ProgressBar progress) {
         this.activity = activity;
         this.button = button;
         this.status = status;
+        this.progress = progress;
     }
 
     void check() {
         if (busy) return;
         busy = true;
         button.setEnabled(false);
+        progress.setVisibility(android.view.View.VISIBLE);
         status.setText("جارٍ البحث عن تحديث…");
         new Thread(() -> {
             try {
@@ -65,7 +68,7 @@ final class AppUpdater {
                 show("تعذّر التحديث. تحقق من الإنترنت وحاول مجددًا.");
                 android.util.Log.w("CompanionUpdate", "update-failed", error);
             } finally {
-                activity.runOnUiThread(() -> { busy = false; button.setEnabled(true); });
+                activity.runOnUiThread(() -> { busy = false; button.setEnabled(true); progress.setVisibility(android.view.View.INVISIBLE); });
             }
         }, "CompanionUpdate").start();
     }

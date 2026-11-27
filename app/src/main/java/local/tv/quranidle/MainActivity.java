@@ -2,19 +2,111 @@ package local.tv.quranidle;
 import android.app.*;import android.content.*;import android.os.*;import android.widget.*;import android.view.*;
 public class MainActivity extends Activity {
  private AppUpdater updater;
- public void onCreate(Bundle b){super.onCreate(b);LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(70,50,70,30);box.setGravity(Gravity.CENTER);TextView t=new TextView(this);t.setText("التلاوة وتنبيه الصلاة يعملان تلقائيًا\nسورة البقرة وقصار المفصل — ماهر المعيقلي\nتبدأ مع شاشة التوقف بعد ١٥ دقيقة من الخمول، وتتوقف عند استخدامها\nمستوى الصوت أثناء التلاوة لا يزيد على ٧\nالأذان تلقائيًا بصوت ٧\nتنبيه الصلاة: بعد الأذان بـ٧ دقائق لمدة ٢٠ دقيقة");t.setTextSize(25);t.setGravity(Gravity.CENTER);box.addView(t);
- Button update = new Button(this);
- update.setText("تحديث التطبيق");
- TextView status = new TextView(this);
- status.setTextSize(20);
- status.setGravity(Gravity.CENTER);
- status.setText("المصدر — abuazam1/tv-prayer-companion");
- box.addView(update);
- box.addView(status);
- updater = new AppUpdater(this, update, status);
- update.setOnClickListener(view -> updater.check());
- setContentView(box);
- handleLaunch(getIntent());
+ @Override
+ public void onCreate(Bundle savedState) {
+     super.onCreate(savedState);
+     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+     FrameLayout background = new FrameLayout(this);
+     background.setBackground(new android.graphics.drawable.GradientDrawable(
+         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+         new int[]{0xFF253C34, 0xFF131C19, 0xFF0C1210}));
+     background.setPadding(dp(48), dp(32), dp(48), dp(32));
+
+     ScrollView scroll = new ScrollView(this);
+     scroll.setFillViewport(true);
+     scroll.setVerticalScrollBarEnabled(false);
+     background.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+     FrameLayout stage = new FrameLayout(this);
+     scroll.addView(stage, new ScrollView.LayoutParams(-1, -1));
+
+     LinearLayout card = new LinearLayout(this);
+     card.setOrientation(LinearLayout.VERTICAL);
+     card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+     card.setPadding(dp(36), dp(28), dp(36), dp(28));
+     card.setBackground(surface(0xFF202C26, 0xFF45564A, 22));
+     int width = Math.min(dp(720), getResources().getDisplayMetrics().widthPixels - dp(96));
+     stage.addView(card, new FrameLayout.LayoutParams(width, -2, Gravity.CENTER));
+
+     TextView title = label("تحديث التطبيق", 30, 0xFFFFFDF6);
+     title.setTypeface(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+     card.addView(title);
+     TextView subtitle = label("التلاوة وتنبيه الصلاة", 18, 0xFFC6BBA4);
+     add(card, subtitle, 5);
+
+     TextView version = label("الإصدار المثبّت  " + installedVersion(), 20, 0xFFD6AF6B);
+     add(card, version, 24);
+     TextView status = label("تحقق من توفر نسخة جديدة من مستودع أبوعزام.", 20, 0xFFFFFDF6);
+     status.setMinHeight(dp(64));
+     add(card, status, 14);
+
+     ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+     progress.setIndeterminate(true);
+     progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xFF8FE0B4));
+     progress.setVisibility(View.INVISIBLE);
+     card.addView(progress, new LinearLayout.LayoutParams(-1, dp(5)));
+
+     Button update = new Button(this);
+     update.setText("تحقق من التحديث");
+     update.setTextSize(21);
+     update.setAllCaps(false);
+     update.setTextColor(0xFF10251A);
+     update.setPadding(dp(22), dp(8), dp(22), dp(8));
+     android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+     states.addState(new int[]{-android.R.attr.state_enabled}, surface(0xFF52635A, 0xFF52635A, 12));
+     states.addState(new int[]{android.R.attr.state_focused}, surface(0xFFB7F3CE, 0xFFFFFFFF, 12));
+     states.addState(new int[]{android.R.attr.state_pressed}, surface(0xFFB7F3CE, 0xFFFFFFFF, 12));
+     states.addState(new int[]{}, surface(0xFF8FE0B4, 0xFF8FE0B4, 12));
+     update.setBackground(states);
+     LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, dp(58));
+     buttonParams.topMargin = dp(18);
+     card.addView(update, buttonParams);
+
+     TextView source = label("abuazam1 / tv-prayer-companion", 15, 0xFFC6BBA4);
+     source.setTextDirection(View.TEXT_DIRECTION_LTR);
+     add(card, source, 20);
+     TextView automatic = label("التلاوة وتنبيه الصلاة يعملان تلقائيًا", 16, 0xFFC6BBA4);
+     add(card, automatic, 9);
+
+     updater = new AppUpdater(this, update, status, progress);
+     update.setOnClickListener(view -> updater.check());
+     setContentView(background);
+     update.requestFocus();
+     handleLaunch(getIntent());
+ }
+
+ private String installedVersion() {
+     try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+     catch (android.content.pm.PackageManager.NameNotFoundException error) { return ""; }
+ }
+
+ private TextView label(String text, int size, int color) {
+     TextView label = new TextView(this);
+     label.setText(text);
+     label.setTextSize(size);
+     label.setTextColor(color);
+     label.setGravity(Gravity.START);
+     label.setTextDirection(View.TEXT_DIRECTION_RTL);
+     label.setLetterSpacing(0);
+     label.setLineSpacing(dp(3), 1.12f);
+     return label;
+ }
+
+ private void add(LinearLayout parent, View child, int top) {
+     LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+     params.topMargin = dp(top);
+     parent.addView(child, params);
+ }
+
+ private android.graphics.drawable.GradientDrawable surface(int fill, int line, int radius) {
+     android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+     shape.setColor(fill);
+     shape.setCornerRadius(dp(radius));
+     shape.setStroke(dp(1), line);
+     return shape;
+ }
+
+ private int dp(int value) {
+     return Math.round(value * getResources().getDisplayMetrics().density);
  }
 
  @Override protected void onResume() { super.onResume(); if (updater != null) updater.resume(); }
