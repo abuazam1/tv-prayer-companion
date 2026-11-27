@@ -51,7 +51,7 @@ final class PrayerGuard {
         boolean muted = prefs.getBoolean("muted", false);
         prefs.edit().clear().commit();
         AudioManager audio = context.getSystemService(AudioManager.class);
-        if (volume >= 0) audio.setStreamVolume(STREAM, volume, 0);
+        if (volume >= 0) audio.setStreamVolume(STREAM, Math.min(volume, 20), 0);
         audio.adjustStreamVolume(STREAM, muted ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0);
         notifyChanged(context);
     }

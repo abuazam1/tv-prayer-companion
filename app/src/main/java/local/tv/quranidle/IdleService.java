@@ -48,12 +48,27 @@ public class IdleService extends Service {
      stopAudio();
  }
 
+ private final Handler volumeHandler = new Handler(Looper.getMainLooper());
+ private final Runnable globalVolumeLimit = new Runnable() {
+     @Override public void run() {
+         cap();
+         PrayerGuard.enforce(IdleService.this);
+         volumeHandler.postDelayed(this, 250);
+     }
+ };
  private final ContentObserver volumeObserver=new ContentObserver(h){public void onChange(boolean self){cap();PrayerGuard.enforce(IdleService.this);}};
  private final Runnable limiter=new Runnable(){public void run(){if(session){cap();h.postDelayed(this,500);}}};
  public void onCreate(){super.onCreate();audio=(AudioManager)getSystemService(AUDIO_SERVICE);NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("idle","التلاوة عند الخمول",NotificationManager.IMPORTANCE_LOW));Intent open=new Intent(this,MainActivity.class);Notification n=new Notification.Builder(this,"idle").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("التلاوة عند الخمول مفعّلة").setContentText("البقرة وقصار المفصل — ماهر المعيقلي").setOngoing(true).setContentIntent(PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_IMMUTABLE)).build();startForeground(1,n);
- IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_DREAMING_STARTED);f.addAction(Intent.ACTION_DREAMING_STOPPED);f.addAction(Intent.ACTION_SCREEN_OFF);registerReceiver(events,f,Context.RECEIVER_EXPORTED);registerReceiver(prayerGuardChanges,new IntentFilter(PrayerGuard.CHANGED),Context.RECEIVER_NOT_EXPORTED);getContentResolver().registerContentObserver(Settings.System.CONTENT_URI,true,volumeObserver);state("armed");prayerNotice=new PrayerNotice(this);prayerNotice.refresh();}
- public int onStartCommand(Intent i,int flags,int id){if(!getSharedPreferences("state",0).getBoolean("enabled",false)){stopSelf();return START_NOT_STICKY;}if(i!=null&&"test".equals(i.getAction()))play(true);if(prayerNotice!=null)prayerNotice.check();if(i!=null&&"adhan-test".equals(i.getAction())&&prayerNotice!=null)prayerNotice.testAdhan();if(i!=null&&"prayer-test".equals(i.getAction())&&prayerNotice!=null)prayerNotice.preview();return START_STICKY;}
- private void cap(){if(session){int v=audio.getStreamVolume(AudioManager.STREAM_MUSIC),max=Math.min(7,audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));if(v>max){audio.setStreamVolume(AudioManager.STREAM_MUSIC,max,0);applied=max;}}}
+ IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_DREAMING_STARTED);f.addAction(Intent.ACTION_DREAMING_STOPPED);f.addAction(Intent.ACTION_SCREEN_OFF);registerReceiver(events,f,Context.RECEIVER_EXPORTED);registerReceiver(prayerGuardChanges,new IntentFilter(PrayerGuard.CHANGED),Context.RECEIVER_NOT_EXPORTED);getContentResolver().registerContentObserver(Settings.System.CONTENT_URI,true,volumeObserver);volumeHandler.post(globalVolumeLimit);state("armed");prayerNotice=new PrayerNotice(this);prayerNotice.refresh();}
+ public int onStartCommand(Intent i,int flags,int id){getSharedPreferences("state",0).edit().putBoolean("enabled",true).apply();if(i!=null&&"test".equals(i.getAction()))play(true);if(prayerNotice!=null)prayerNotice.check();if(i!=null&&"adhan-test".equals(i.getAction())&&prayerNotice!=null)prayerNotice.testAdhan();if(i!=null&&"prayer-test".equals(i.getAction())&&prayerNotice!=null)prayerNotice.preview();return START_STICKY;}
+ private void cap() {
+     int limit = session ? 7 : 20;
+     int maximum = Math.min(limit, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+     if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) > maximum) {
+         audio.setStreamVolume(AudioManager.STREAM_MUSIC, maximum, 0);
+         if (session) applied = maximum;
+     }
+ }
  private void play(boolean test){if(PrayerGuard.active(this))return;if(session)return;if(audio.isMusicActive()){state("skipped-existing-media");return;}session=true;previous=audio.getStreamVolume(AudioManager.STREAM_MUSIC);applied=Math.min(previous,Math.min(7,audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)));audio.setStreamVolume(AudioManager.STREAM_MUSIC,applied,0);
  AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs).setOnAudioFocusChangeListener(change->{if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)stopAudio();}).build();ownFocus=audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;if(!ownFocus){state("no-audio-focus");stopAudio();return;}
  h.post(limiter);
@@ -113,6 +128,6 @@ public class IdleService extends Service {
          stopAudio();
      }
  }
- private void stopAudio(){session=false;h.removeCallbacksAndMessages(null);if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}if(ownFocus&&focus!=null)audio.abandonAudioFocusRequest(focus);ownFocus=false;focus=null;if(!PrayerGuard.active(this)&&previous>=0&&applied>=0&&audio.getStreamVolume(AudioManager.STREAM_MUSIC)==applied)audio.setStreamVolume(AudioManager.STREAM_MUSIC,previous,0);previous=-1;applied=-1;}
- public void onDestroy(){if(prayerNotice!=null)prayerNotice.close();stopAudio();unregisterReceiver(events);unregisterReceiver(prayerGuardChanges);getContentResolver().unregisterContentObserver(volumeObserver);super.onDestroy();}public IBinder onBind(Intent i){return null;}
+ private void stopAudio(){session=false;h.removeCallbacksAndMessages(null);if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}if(ownFocus&&focus!=null)audio.abandonAudioFocusRequest(focus);ownFocus=false;focus=null;if(!PrayerGuard.active(this)&&previous>=0&&applied>=0&&audio.getStreamVolume(AudioManager.STREAM_MUSIC)==applied)audio.setStreamVolume(AudioManager.STREAM_MUSIC,Math.min(previous,20),0);previous=-1;applied=-1;}
+ public void onDestroy(){volumeHandler.removeCallbacksAndMessages(null);if(prayerNotice!=null)prayerNotice.close();stopAudio();unregisterReceiver(events);unregisterReceiver(prayerGuardChanges);getContentResolver().unregisterContentObserver(volumeObserver);super.onDestroy();}public IBinder onBind(Intent i){return null;}
 }
